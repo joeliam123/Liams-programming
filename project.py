@@ -828,3 +828,339 @@ if st.session_state.game_over:
         st.session_state.game_feedback = ""
 
         st.rerun()
+
+# =========================================================
+# TO-DO LIST
+# Everything above this line is kept from the original file.
+# =========================================================
+
+st.divider()
+st.header("📝 To-Do List")
+st.write("Add tasks, tick them off when finished, and track your progress.")
+
+if "todo_tasks" not in st.session_state:
+    st.session_state.todo_tasks = []
+
+if "todo_next_id" not in st.session_state:
+    st.session_state.todo_next_id = 1
+
+with st.form("add_todo_form", clear_on_submit=True):
+    new_task = st.text_input(
+        "What do you need to do?",
+        placeholder="e.g. Finish science homework"
+    )
+    add_task_clicked = st.form_submit_button(
+        "➕ Add Task",
+        use_container_width=True
+    )
+
+if add_task_clicked:
+    if new_task.strip():
+        st.session_state.todo_tasks.append({
+            "id": st.session_state.todo_next_id,
+            "task": new_task.strip(),
+            "done": False
+        })
+        st.session_state.todo_next_id += 1
+        st.rerun()
+    else:
+        st.warning("Please type a task before adding it.")
+
+todo_tasks = st.session_state.todo_tasks
+
+if todo_tasks:
+    st.subheader("Your Tasks")
+
+    # Read the checkbox's current value first, then calculate progress.
+    # This makes the progress bar update immediately when a task is checked.
+    for task in todo_tasks:
+        task_col, delete_col = st.columns([5, 1])
+
+        checkbox_key = f"todo_checkbox_{task['id']}"
+
+        with task_col:
+            if checkbox_key not in st.session_state:
+                st.session_state[checkbox_key] = bool(task.get("done", False))
+
+            checked = st.checkbox(
+                task["task"],
+                key=checkbox_key
+            )
+            task["done"] = checked
+
+        with delete_col:
+            if st.button("🗑️", key=f"delete_todo_{task['id']}", help="Remove this task"):
+                st.session_state.todo_tasks = [
+                    existing_task
+                    for existing_task in st.session_state.todo_tasks
+                    if existing_task["id"] != task["id"]
+                ]
+                st.session_state.pop(checkbox_key, None)
+                st.rerun()
+
+else:
+    st.info("You don't have any tasks yet. Add your first task above!")
+
+# Calculate the totals AFTER the checkboxes have updated their values.
+todo_total = len(todo_tasks)
+todo_completed = sum(1 for task in todo_tasks if task.get("done", False))
+todo_remaining = todo_total - todo_completed
+todo_progress = todo_completed / todo_total if todo_total > 0 else 0.0
+
+todo_col1, todo_col2, todo_col3 = st.columns(3)
+todo_col1.metric("Total Tasks", todo_total)
+todo_col2.metric("Completed", todo_completed)
+todo_col3.metric("Remaining", todo_remaining)
+
+st.progress(todo_progress)
+st.caption(
+    f"{todo_completed} of {todo_total} tasks completed "
+    f"({todo_progress:.0%})."
+)
+
+if todo_total > 0 and todo_completed == todo_total:
+    st.success("🎉 All tasks completed. Great job!")
+
+if todo_tasks:
+    todo_action_col1, todo_action_col2 = st.columns(2)
+
+    with todo_action_col1:
+        if st.button(
+            "🧹 Clear Completed",
+            key="clear_completed_todos",
+            use_container_width=True
+        ):
+            completed_ids = [
+                task["id"] for task in todo_tasks if task.get("done", False)
+            ]
+            st.session_state.todo_tasks = [
+                task for task in todo_tasks if not task.get("done", False)
+            ]
+            for task_id in completed_ids:
+                st.session_state.pop(f"todo_checkbox_{task_id}", None)
+            st.rerun()
+
+    with todo_action_col2:
+        if st.button(
+            "🗑️ Clear All Tasks",
+            key="clear_all_todos",
+            use_container_width=True
+        ):
+            for task in todo_tasks:
+                st.session_state.pop(f"todo_checkbox_{task['id']}", None)
+            st.session_state.todo_tasks = []
+            st.rerun()
+
+
+# =========================================================
+# STUDENT MONEY MANAGER
+# =========================================================
+
+st.divider()
+st.header("💰 Student Money Manager")
+st.write("Keep track of your allowance, expenses, and remaining balance.")
+
+import pandas as pd
+from io import BytesIO
+
+if "money_transactions" not in st.session_state:
+    st.session_state.money_transactions = []
+
+transactions = st.session_state.money_transactions
+
+total_allowance = sum(
+    float(transaction["Amount"])
+    for transaction in transactions
+    if transaction["Type"] == "Allowance"
+)
+total_expenses = sum(
+    float(transaction["Amount"])
+    for transaction in transactions
+    if transaction["Type"] == "Expense"
+)
+remaining_balance = total_allowance - total_expenses
+
+money_col1, money_col2, money_col3 = st.columns(3)
+money_col1.metric("💵 Total Allowance", f"Rp {total_allowance:,.0f}")
+money_col2.metric("🛍️ Total Expenses", f"Rp {total_expenses:,.0f}")
+money_col3.metric("💳 Remaining Balance", f"Rp {remaining_balance:,.0f}")
+
+if total_allowance > 0:
+    balance_progress = max(0.0, min(1.0, remaining_balance / total_allowance))
+    st.progress(balance_progress)
+    st.caption(f"{balance_progress:.0%} of your allowance remains.")
+else:
+    st.progress(0.0)
+    st.caption("Add an allowance to start tracking your money.")
+
+if remaining_balance < 0:
+    st.warning("Your expenses are higher than your recorded allowance.")
+
+st.subheader("➕ Record a Transaction")
+allowance_tab, expense_tab = st.tabs(["💵 Add Allowance", "🛍️ Add Expense"])
+
+with allowance_tab:
+    with st.form("student_add_allowance_form", clear_on_submit=True):
+        allowance_source = st.text_input(
+            "Where did the money come from?",
+            placeholder="e.g. Weekly allowance, parents, birthday gift"
+        )
+        allowance_amount = st.number_input(
+            "Amount (Rp)",
+            min_value=0,
+            value=0,
+            step=1000,
+            key="student_allowance_amount"
+        )
+        allowance_date = st.date_input(
+            "Date received",
+            key="student_allowance_date"
+        )
+        save_allowance = st.form_submit_button(
+            "➕ Save Allowance",
+            use_container_width=True
+        )
+
+    if save_allowance:
+        if not allowance_source.strip():
+            st.warning("Please enter where the money came from.")
+        elif allowance_amount <= 0:
+            st.warning("Enter an amount greater than zero.")
+        else:
+            st.session_state.money_transactions.append({
+                "Date": allowance_date.strftime("%Y-%m-%d"),
+                "Type": "Allowance",
+                "Source / Spent On": allowance_source.strip(),
+                "Amount": float(allowance_amount),
+                "Category": "-"
+            })
+            st.success("Allowance recorded!")
+            st.rerun()
+
+with expense_tab:
+    with st.form("student_add_expense_form", clear_on_submit=True):
+        expense_spent_on = st.text_input(
+            "What was the money spent on?",
+            placeholder="e.g. Lunch, bus fare, school supplies"
+        )
+        expense_amount = st.number_input(
+            "Amount (Rp)",
+            min_value=0,
+            value=0,
+            step=1000,
+            key="student_expense_amount"
+        )
+        expense_date = st.date_input(
+            "Date spent",
+            key="student_expense_date"
+        )
+        expense_category = st.selectbox(
+            "Category",
+            [
+                "Food",
+                "Transport",
+                "School",
+                "Shopping",
+                "Entertainment",
+                "Health",
+                "Other"
+            ],
+            key="student_expense_category"
+        )
+        save_expense = st.form_submit_button(
+            "➖ Save Expense",
+            use_container_width=True
+        )
+
+    if save_expense:
+        if not expense_spent_on.strip():
+            st.warning("Please enter what the money was spent on.")
+        elif expense_amount <= 0:
+            st.warning("Enter an amount greater than zero.")
+        else:
+            st.session_state.money_transactions.append({
+                "Date": expense_date.strftime("%Y-%m-%d"),
+                "Type": "Expense",
+                "Source / Spent On": expense_spent_on.strip(),
+                "Amount": float(expense_amount),
+                "Category": expense_category
+            })
+            st.success("Expense recorded!")
+            st.rerun()
+
+st.subheader("📋 Transaction History")
+
+# Build the transaction table. The Excel download remains available even
+# before the first transaction, so the user can download an empty template.
+history_rows = []
+for transaction in st.session_state.money_transactions:
+    history_rows.append({
+        "Date": transaction.get("Date", ""),
+        "Type": transaction.get("Type", ""),
+        "Money Came From / Spent On": transaction.get(
+            "Source / Spent On",
+            transaction.get("Details", "")
+        ),
+        "Amount (Rp)": float(transaction.get("Amount", 0)),
+        "Category": transaction.get("Category", "-")
+    })
+
+history_columns = [
+    "No.",
+    "Date",
+    "Type",
+    "Money Came From / Spent On",
+    "Amount (Rp)",
+    "Category"
+]
+history_df = pd.DataFrame(history_rows, columns=history_columns)
+
+if not history_df.empty:
+    history_df["No."] = range(1, len(history_df) + 1)
+    st.dataframe(
+        history_df,
+        use_container_width=True,
+        hide_index=True
+    )
+else:
+    st.info("No transactions recorded yet. Add an allowance or expense above.")
+
+# Create an actual .xlsx workbook containing the transaction history
+# and a separate summary sheet.
+excel_file = BytesIO()
+with pd.ExcelWriter(excel_file, engine="openpyxl") as writer:
+    history_df.to_excel(writer, index=False, sheet_name="Transactions")
+
+    summary_df = pd.DataFrame({
+        "Item": ["Total Allowance", "Total Expenses", "Remaining Balance"],
+        "Amount (Rp)": [total_allowance, total_expenses, remaining_balance]
+    })
+    summary_df.to_excel(writer, index=False, sheet_name="Summary")
+
+st.markdown("### 📥 Download Transaction History")
+st.write(
+    "Save your transaction history as an Excel workbook (.xlsx). "
+    "You can open the downloaded file later in Microsoft Excel."
+)
+
+st.download_button(
+    label="⬇️ Download Transaction History (Excel)",
+    data=excel_file.getvalue(),
+    file_name="student_money_transactions.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    use_container_width=True,
+    key="download_student_transactions_excel"
+)
+
+st.caption(
+    "After downloading, open your Downloads folder and double-click "
+    "student_money_transactions.xlsx to open it in Excel."
+)
+
+if st.session_state.money_transactions:
+    if st.button(
+        "🗑️ Clear Transaction History",
+        key="clear_student_transactions"
+    ):
+        st.session_state.money_transactions = []
+        st.rerun()
